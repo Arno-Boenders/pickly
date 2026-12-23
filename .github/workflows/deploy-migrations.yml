@@ -1,0 +1,111 @@
+# Applies new Drizzle migrations (drizzle/) to a database on Neon.
+#
+# - Automatically, on a pull request into `main` that touches drizzle/
+#   (opened, or new commits pushed): applies the PR's migrations to the
+#   preview database, so its Worker Preview runs with the new schema. It
+#   migrates the PR merged with `main`, the same set production gets later.
+# - Automatically: every push to `main` that touches drizzle/ applies the new
+#   migrations to production, so a merged PR's schema lands alongside the
+#   Worker that Workers Builds deploys from the same commit.
+# - On demand: Actions → "Deploy migrations" → Run workflow. It always lists
+#   what's pending first; tick "apply" to actually run them.
+#   - production: the migrations on `main`, whatever branch it's run from.
+#   - preview: the migrations on the branch it's run from.
+#
+# All previews share one database, so a migration from a PR that is later
+# changed or abandoned stays in it. If the preview database drifts (Verify
+# fails on a PR with "N of M migrations"), undo the stray migration by hand in
+# the Neon SQL Editor, on the `preview` branch and the `pickly` database (not
+# neondb): drop what it created and delete its row from
+# drizzle.__drizzle_migrations (created_at = its "when" in the journal). Then
+# re-run the failed check. `preview` is a root branch, so it can't be reset
+# from a parent.
+#
+# Drizzle applies only migrations newer than the last one applied, so merge
+# migrations in the order they were generated. The "Verify" step fails the run
+# if any were skipped that way.
+#
+# Needs, under Settings → Secrets and variables → Actions:
+#   secret   NEON_DATABASE_URL           the production branch's direct connection string
+#   secret   NEON_PREVIEW_DATABASE_URL   the preview branch's direct connection string
+name: Deploy migrations
+
+on:
+  push:
+    branches: [main]
+    paths: ["drizzle/**"]
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+    paths: ["drizzle/**"]
+  workflow_dispatch:
+    inputs:
+      database:
+        description: "Which database"
+        type: choice
+        options: [production, preview]
+        default: production
+      apply:
+        description: "Apply the migrations (leave unticked to only list what's pending)"
+        type: boolean
+        default: false
+
+# Reads the repo and nothing else; pull request runs execute the PR's code.
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-migrations-${{ github.event_name == 'pull_request' && 'preview' || inputs.database || 'production' }}
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    # Pull requests from forks get no secrets; only this repo's branches run.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # A push to main has no inputs: it always means production, applied.
+      # A pull request always means preview, applied.
+      DATABASE: ${{ github.event_name == 'pull_request' && 'preview' || inputs.database || 'production' }}
+      APPLY: ${{ github.event_name != 'workflow_dispatch' || inputs.apply }}
+      # Spelled out so a missing preview secret never falls back to production.
+      DATABASE_URL: ${{ (github.event_name == 'pull_request' || inputs.database == 'preview') && secrets.NEON_PREVIEW_DATABASE_URL || (github.event_name != 'pull_request' && (inputs.database || 'production') == 'production') && secrets.NEON_DATABASE_URL || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # A pull request checks out its merge with main (github.ref is
+          # refs/pull/<n>/merge); a manual preview run, the branch it's run from.
+          ref: ${{ (github.event_name == 'pull_request' || inputs.database == 'preview') && github.ref || 'main' }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Check configuration
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "Set the $([ "$DATABASE" = preview ] && echo NEON_PREVIEW_DATABASE_URL || echo NEON_DATABASE_URL) secret first." >&2
+            exit 1
+          fi
+      - name: Pending migrations
+        run: |
+          applied=$(psql "$DATABASE_URL" -Atc "select count(*) from drizzle.__drizzle_migrations" 2>/dev/null || echo 0)
+          node -e '
+            const journal = require("./drizzle/meta/_journal.json").entries;
+            const pending = journal.slice(Number(process.argv[1]));
+            console.log(pending.length ? "Pending:\n" + pending.map((e) => "  " + e.tag).join("\n") : "Nothing pending.");
+          ' "$applied"
+      - name: Apply
+        if: ${{ env.APPLY == 'true' }}
+        run: npx drizzle-kit migrate
+      - name: Verify
+        if: ${{ env.APPLY == 'true' }}
+        run: |
+          applied=$(psql "$DATABASE_URL" -Atc "select count(*) from drizzle.__drizzle_migrations")
+          expected=$(node -p 'require("./drizzle/meta/_journal.json").entries.length')
+          if [ "$applied" != "$expected" ]; then
+            echo "$applied of $expected migrations are recorded as applied; Drizzle skipped some (merged out of order?)." >&2
+            exit 1
+          fi
+          echo "All $expected migrations applied."

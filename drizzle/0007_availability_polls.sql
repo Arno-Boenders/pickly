@@ -1,0 +1,2 @@
+ALTER TABLE "polls" DROP CONSTRAINT IF EXISTS "polls_poll_type_check";--> statement-breakpoint
+ALTER TABLE "polls" ADD CONSTRAINT "polls_poll_type_check" CHECK ("polls"."poll_type" in ('ranked', 'score', 'swipe', 'multi', 'availability'));

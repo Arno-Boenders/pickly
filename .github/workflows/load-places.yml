@@ -1,0 +1,48 @@
+# Refreshes the `places` table from Overture Maps (scripts/load-places.py).
+#
+# Overture publishes a new release about once a month, so this runs on the
+# 1st, and on demand: Actions → "Load places" → Run workflow, where you can
+# pick the countries. Each country is replaced in one transaction; if a
+# download fails, the old rows stay.
+#
+# Needs, under Settings → Secrets and variables → Actions:
+#   secret   NEON_DATABASE_URL   the production branch's direct connection string
+name: Load places
+
+on:
+  schedule:
+    - cron: "17 4 1 * *"
+  workflow_dispatch:
+    inputs:
+      countries:
+        description: "Country codes, space-separated (see COUNTRY_BOXES in the script)"
+        default: "BE NL LU"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: load-places
+  cancel-in-progress: false
+
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install DuckDB
+        run: pip install duckdb==2.0.0
+
+      - name: Load places
+        env:
+          DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          COUNTRIES: ${{ inputs.countries || 'BE NL LU' }}
+        run: |
+          test -n "$DATABASE_URL" || { echo "NEON_DATABASE_URL is not set"; exit 1; }
+          python scripts/load-places.py $COUNTRIES

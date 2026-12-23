@@ -1,0 +1,437 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* Dark follows the system setting unless the theme switcher pinned one:
+   <html data-theme="light|dark">, set before paint by the script in layout. */
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme="light"]), :root:not([data-theme="light"]) *) {
+      @slot;
+    }
+  }
+}
+
+/* Signed in or not, for the prerendered header: <html data-auth="in">, set
+   before paint from what this browser last knew (src/lib/session-client.ts). */
+@custom-variant signed-in (&:where([data-auth="in"] *));
+@custom-variant signed-out (&:where(:root:not([data-auth="in"]) *));
+
+@theme inline {
+  --font-sans: var(--font-funnel-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-funnel-display), var(--font-funnel-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--foreground);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-strong: var(--primary-strong);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-wash: var(--primary-wash);
+  --color-highlight: var(--highlight);
+  --color-highlight-foreground: var(--highlight-foreground);
+  --color-highlight-wash: var(--highlight-wash);
+  --color-highlight-ink: var(--highlight-ink);
+  --color-secondary: var(--muted);
+  --color-secondary-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--muted);
+  --color-accent-foreground: var(--foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-input: var(--border-strong);
+  --color-ring: var(--primary);
+
+  --radius-sm: 6px;
+  --radius-md: 9px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 22px;
+
+  --shadow-raised: 0 1px 0 0 var(--shadow-edge), 0 2px 6px -2px var(--shadow-soft);
+  --shadow-lift: 0 1px 0 0 var(--shadow-edge), 0 6px 16px -6px var(--shadow-deep);
+  --shadow-float: 0 1px 0 0 var(--shadow-edge), 0 12px 32px -12px var(--shadow-deep);
+  --shadow-press: inset 0 -2px 0 0 oklch(0 0 0 / 0.18);
+
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root {
+  color-scheme: light;
+  /* Cool off-white page, white surfaces, deep teal-black ink. */
+  --background: oklch(0.975 0.006 195);
+  --surface: oklch(1 0 0);
+  --foreground: oklch(0.24 0.035 210);
+  --muted: oklch(0.945 0.011 195);
+  --muted-foreground: oklch(0.47 0.03 210);
+  --border: oklch(0.905 0.014 200);
+  --border-strong: oklch(0.83 0.02 200);
+
+  /* Teal: the one brand colour, for actions and selection. */
+  --primary: oklch(0.52 0.1 188);
+  --primary-strong: oklch(0.45 0.09 190);
+  --primary-foreground: oklch(0.99 0.005 190);
+  --primary-wash: oklch(0.95 0.035 186);
+
+  /* Coral: reserved for the winner, live activity and small delights. */
+  --highlight: oklch(0.72 0.155 33);
+  --highlight-foreground: oklch(0.24 0.06 30);
+  --highlight-wash: oklch(0.955 0.03 40);
+  --highlight-ink: oklch(0.55 0.17 32);
+
+  --destructive: oklch(0.53 0.19 22);
+
+  --shadow-edge: oklch(0.24 0.035 210 / 0.06);
+  --shadow-soft: oklch(0.24 0.035 210 / 0.12);
+  --shadow-deep: oklch(0.24 0.035 210 / 0.22);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --background: oklch(0.185 0.018 212);
+    --surface: oklch(0.225 0.02 212);
+    --foreground: oklch(0.95 0.008 195);
+    --muted: oklch(0.27 0.02 212);
+    --muted-foreground: oklch(0.74 0.02 200);
+    --border: oklch(0.31 0.02 212);
+    --border-strong: oklch(0.4 0.022 210);
+
+    --primary: oklch(0.74 0.11 184);
+    --primary-strong: oklch(0.8 0.1 184);
+    --primary-foreground: oklch(0.2 0.03 205);
+    --primary-wash: oklch(0.29 0.04 195);
+
+    --highlight: oklch(0.75 0.14 34);
+    --highlight-foreground: oklch(0.22 0.05 30);
+    --highlight-wash: oklch(0.29 0.022 210);
+    --highlight-ink: oklch(0.8 0.12 38);
+
+    --destructive: oklch(0.7 0.16 22);
+
+    --shadow-edge: oklch(0 0 0 / 0.3);
+    --shadow-soft: oklch(0 0 0 / 0.35);
+    --shadow-deep: oklch(0 0 0 / 0.55);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: oklch(0.185 0.018 212);
+  --surface: oklch(0.225 0.02 212);
+  --foreground: oklch(0.95 0.008 195);
+  --muted: oklch(0.27 0.02 212);
+  --muted-foreground: oklch(0.74 0.02 200);
+  --border: oklch(0.31 0.02 212);
+  --border-strong: oklch(0.4 0.022 210);
+
+  --primary: oklch(0.74 0.11 184);
+  --primary-strong: oklch(0.8 0.1 184);
+  --primary-foreground: oklch(0.2 0.03 205);
+  --primary-wash: oklch(0.29 0.04 195);
+
+  --highlight: oklch(0.75 0.14 34);
+  --highlight-foreground: oklch(0.22 0.05 30);
+  --highlight-wash: oklch(0.29 0.022 210);
+  --highlight-ink: oklch(0.8 0.12 38);
+
+  --destructive: oklch(0.7 0.16 22);
+
+  --shadow-edge: oklch(0 0 0 / 0.3);
+  --shadow-soft: oklch(0 0 0 / 0.35);
+  --shadow-deep: oklch(0 0 0 / 0.55);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    @apply font-sans;
+    -webkit-tap-highlight-color: transparent;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+  body {
+    @apply bg-background text-foreground;
+    caret-color: var(--primary);
+  }
+  ::selection {
+    background: var(--primary-wash);
+    color: var(--foreground);
+  }
+  /* Everything you can click says so. */
+  a[href],
+  button:not(:disabled),
+  summary,
+  select:not(:disabled),
+  label[for],
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"]:not([aria-disabled="true"]),
+  [role="radio"]:not([aria-disabled="true"]),
+  [role="checkbox"]:not([aria-disabled="true"]),
+  [role="switch"]:not([aria-disabled="true"]),
+  [role="option"],
+  input[type="checkbox"],
+  input[type="radio"],
+  input[type="file"],
+  input[type="date"],
+  input[type="time"],
+  input[type="datetime-local"] {
+    cursor: pointer;
+  }
+  button:disabled,
+  [aria-disabled="true"],
+  [data-disabled] {
+    cursor: not-allowed;
+  }
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-heading;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  a {
+    text-underline-offset: 3px;
+    text-decoration-thickness: 1px;
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--muted-foreground);
+    opacity: 0.8;
+  }
+}
+
+/* In-page links glide; route changes stay instant (data-scroll-behavior in layout). */
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/* An option you vote on: hovered, it lifts, so it's clear which one the
+   pointer is on. One you can drag also rises a little diagonally, as if
+   picked up. Unlayered so the lift beats the rows' resting shadow; pressing
+   (or dragging) puts a draggable one back in line. */
+@media (hover: hover) {
+  .option-row {
+    transition:
+      translate 200ms var(--ease-out-quint),
+      box-shadow 200ms var(--ease-out-quint),
+      background-color 150ms ease-out,
+      border-color 150ms ease-out;
+  }
+  .option-row:hover:not(:active, :disabled, [aria-disabled="true"]) {
+    box-shadow: var(--shadow-lift);
+  }
+  .option-row.draggable:hover:not(:active) {
+    translate: 3px -3px;
+  }
+}
+
+/* Grows open to its full height when it appears (a new option row, a
+   setting's extra field). The child clips only while growing, so dropdowns
+   and focus rings inside are free afterwards. */
+.expand-in {
+  display: grid;
+  grid-template-rows: 1fr;
+  animation: expand-in 300ms var(--ease-out-quint);
+}
+.expand-in > * {
+  min-height: 0;
+  animation: clip-while 300ms;
+}
+@keyframes expand-in {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+@keyframes clip-while {
+  from, to { overflow: hidden; }
+}
+
+/* Folds away before it's removed (a deleted option row). The list's gap
+   goes with it: the one after it, or before it for the last row. */
+.collapse-out {
+  display: grid;
+  grid-template-rows: 1fr;
+  pointer-events: none;
+  animation: collapse-out 220ms var(--ease-out-quint) forwards;
+}
+.collapse-out:last-child {
+  animation-name: collapse-out-last;
+}
+.collapse-out > * {
+  min-height: 0;
+  overflow: hidden;
+}
+@keyframes collapse-out {
+  to {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    margin-bottom: calc(-1 * var(--list-gap, 0px));
+  }
+}
+@keyframes collapse-out-last {
+  to {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    margin-top: calc(-1 * var(--list-gap, 0px));
+  }
+}
+
+/* A choice's icon settling in as it's picked. Grows, doesn't bounce. */
+.pop {
+  animation: pop 300ms var(--ease-out-quint);
+}
+@keyframes pop {
+  from { scale: 0.75; }
+}
+
+/* The home headline types itself out (TypedText). Each character appears on
+   its turn with the caret just after it; the last one keeps the caret for a
+   few blinks, then the marked words get a coral underline. */
+.typed-char {
+  position: relative;
+  animation: typed-show 1ms calc(var(--i) * var(--typed-step)) both;
+}
+.typed-char::after {
+  content: "";
+  position: absolute;
+  left: 100%;
+  top: 0.12em;
+  bottom: 0.08em;
+  width: 0.06em;
+  margin-left: 0.03em;
+  border-radius: 1px;
+  background: var(--primary);
+  opacity: 0;
+  animation: typed-caret var(--typed-step) calc(var(--i) * var(--typed-step)) steps(1);
+}
+.typed-char[data-last]::after {
+  animation: typed-blink 1s calc(var(--i) * var(--typed-step)) 4;
+}
+.typed-mark {
+  position: relative;
+  isolation: isolate;
+}
+.typed-mark::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: -0.04em;
+  right: -0.04em;
+  bottom: 0.02em;
+  height: 0.16em;
+  border-radius: 999px;
+  background: var(--highlight);
+  opacity: 0.85;
+  transform-origin: left;
+  animation: typed-mark 600ms var(--ease-out-quint) calc(var(--typed-total) + 150ms) both;
+}
+@keyframes typed-show {
+  from { opacity: 0; }
+}
+@keyframes typed-caret {
+  from, to { opacity: 1; }
+}
+@keyframes typed-blink {
+  0%, 49.9% { opacity: 1; }
+}
+@keyframes typed-mark {
+  from { transform: scaleX(0); }
+}
+
+/* Fades up on load. Backwards fill only, so no transform is left behind to
+   trap fixed-position children once it has played. */
+.rise {
+  animation: rise 380ms var(--ease-out-quint) var(--rise-delay, 0ms) backwards;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+
+/* Children rise one after another. Nested lists start later with
+   --stagger-start; past the seventh child they all share the last delay. */
+.stagger > * {
+  --stagger-n: 0;
+  animation: rise 380ms var(--ease-out-quint) backwards;
+  animation-delay: calc(var(--stagger-start, 0ms) + var(--stagger-n) * 45ms);
+}
+.stagger > :nth-child(2) { --stagger-n: 1; }
+.stagger > :nth-child(3) { --stagger-n: 2; }
+.stagger > :nth-child(4) { --stagger-n: 3; }
+.stagger > :nth-child(5) { --stagger-n: 4; }
+.stagger > :nth-child(6) { --stagger-n: 5; }
+.stagger > :nth-child(n + 7) { --stagger-n: 6; }
+
+/* Rises the first time it comes into view; RevealOnScroll sets data-shown
+   and staggers elements that arrive together. Hidden until then only when
+   JavaScript runs (data-js) and motion is welcome. */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-js] .reveal:not([data-shown]) {
+    opacity: 0;
+  }
+}
+.reveal[data-shown] {
+  animation: rise 380ms var(--ease-out-quint) var(--reveal-delay, 0ms) backwards;
+}
+
+/* A label or icon swapping in place ("Copy link" → "Copied"): a quick fade
+   through a slight blur, so the two states read as one change. */
+.swap-in {
+  animation: swap-in 200ms var(--ease-out-quint);
+}
+@keyframes swap-in {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+  }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+
+/* Reduced motion means no movement, not no feedback: things still fade in
+   and colours still change, but nothing slides, lifts, grows or types. */
+@media (prefers-reduced-motion: reduce) {
+  .typed-char,
+  .typed-char::after,
+  .typed-mark::before,
+  .expand-in,
+  .expand-in > *,
+  .pop,
+  .collapse-out {
+    animation: none !important;
+  }
+  .rise,
+  .stagger > *,
+  .reveal[data-shown] {
+    animation: fade-in 200ms ease-out backwards !important;
+  }
+  /* Hover lifts only: translate also positions things (centred dialogs). */
+  .option-row,
+  [data-slot="button"] {
+    translate: none !important;
+  }
+}

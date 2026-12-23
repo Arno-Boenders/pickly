@@ -1,0 +1,65 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
+
+# next.js
+/.next/
+/out/
+
+# production
+/build
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# env files (can opt-in for committing if needed)
+.env*
+!.env.example
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+# impeccable scratch (review captures, decision-page state)
+.impeccable/review/
+.impeccable/questions/
+
+.claude/settings.local.json
+# cloudflare (opennext build output, wrangler state)
+.open-next
+.wrangler
+.dev.vars*
+
+# DNS records kept locally for rollback
+.dns.record
+
+# private roadmap notes (details, accounts, ops)
+ROADMAP-DETAILS.md
+realitme
+
+# Third-party agent skills installed with `npx skills add`; the project's own
+# skills (like commit) stay tracked.
+/.claude/skills/*
+!/.claude/skills/commit/
+/skills-lock.json

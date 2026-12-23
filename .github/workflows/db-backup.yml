@@ -1,0 +1,73 @@
+# Nightly backup of the production database to R2.
+#
+# Neon's free plan keeps only 6 hours of history to restore from, so a bad
+# migration or delete noticed the next morning would be gone for good. This
+# dumps the production branch every night (and on demand: Actions →
+# "Database backup" → Run workflow) into the private R2 bucket
+# `pickly-backups`, as `neon/<UTC timestamp>.dump`. A lifecycle rule on the
+# bucket deletes dumps after 30 days; nothing here deletes anything.
+#
+# Restore into an empty database (a new Neon branch, or local Postgres):
+#   pg_restore --no-owner --no-acl -d "<connection string>" <file>.dump
+#
+# The dumps hold everything, account emails and password hashes included:
+# keep the bucket private, and give this workflow an R2 token scoped to that
+# one bucket (R2 has no write-only permission, so Object Read & Write).
+#
+# Needs, under Settings → Secrets and variables → Actions:
+#   secret   NEON_DATABASE_URL     the production branch's direct connection string
+#   secret   R2_ACCOUNT_ID         the Cloudflare account id
+#   secret   R2_ACCESS_KEY_ID      an R2 API token's S3 access key (Object Read & Write, pickly-backups only)
+#   secret   R2_SECRET_ACCESS_KEY  that token's S3 secret
+name: Database backup
+
+on:
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # pg_dump has to be at least as new as the server (Postgres 18 on Neon);
+      # the runner's own client is older.
+      - name: Install the Postgres 18 client
+        run: |
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-18
+
+      - name: Dump the production database
+        env:
+          DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+        run: |
+          test -n "$DATABASE_URL" || { echo "NEON_DATABASE_URL is not set"; exit 1; }
+          # The places rows are a copy of Overture Maps; "Load places" rebuilds them.
+          /usr/lib/postgresql/18/bin/pg_dump --format=custom --no-owner --no-acl --exclude-table-data=places \
+            --file=backup.dump "$DATABASE_URL"
+          # A dump that pg_restore can't read is no backup.
+          /usr/lib/postgresql/18/bin/pg_restore --list backup.dump > /dev/null
+          ls -l backup.dump
+
+      - name: Upload to R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+        run: |
+          test -n "$R2_ACCOUNT_ID" && test -n "$AWS_ACCESS_KEY_ID" && test -n "$AWS_SECRET_ACCESS_KEY" \
+            || { echo "R2_ACCOUNT_ID, R2_ACCESS_KEY_ID or R2_SECRET_ACCESS_KEY is not set"; exit 1; }
+          key="neon/$(date -u +%Y-%m-%dT%H%MZ).dump"
+          aws s3 cp backup.dump "s3://pickly-backups/$key" \
+            --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" --only-show-errors
+          echo "Uploaded $key"

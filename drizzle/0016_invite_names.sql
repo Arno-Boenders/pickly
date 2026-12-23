@@ -1,0 +1,3 @@
+ALTER TABLE "poll_invites" ADD COLUMN "voter_id" uuid;--> statement-breakpoint
+ALTER TABLE "poll_invites" ADD CONSTRAINT "poll_invites_voter_id_poll_voters_id_fk" FOREIGN KEY ("voter_id") REFERENCES "public"."poll_voters"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+CREATE UNIQUE INDEX "poll_invites_voter_id_key" ON "poll_invites" USING btree ("voter_id") WHERE "poll_invites"."voter_id" is not null;

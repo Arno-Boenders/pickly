@@ -1,0 +1,25 @@
+# Manual fallback: removes uploaded option images that no poll references
+# (abandoned create forms, swapped pictures). The Worker's daily Cron Trigger
+# normally does this. Needs the SITE_URL repository variable and the
+# CRON_SECRET repository secret, like the reminders workflow.
+name: Clean up orphaned images
+
+on:
+  workflow_dispatch:
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call /api/cron/cleanup-images
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$SITE_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "SITE_URL variable or CRON_SECRET secret not set; skipping." >&2
+            exit 0
+          fi
+          curl --fail --silent --show-error --max-time 120 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "${SITE_URL%/}/api/cron/cleanup-images"

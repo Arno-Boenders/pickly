@@ -1,0 +1,82 @@
+# Runs on every pull request and on main. The app job is what the Workers
+# build doesn't cover (types and lint). The database job applies every Drizzle
+# migration to an empty Postgres, checks the schema and migrations agree, and
+# runs the end-to-end suite against a production build, so a broken migration
+# or action fails the PR instead of production.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: Types, lint and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # PageProps / LayoutProps are generated into .next/ (dev and build do it too).
+      - run: npx next typegen
+      - run: npx tsc --noEmit
+      - run: npm run lint
+      # No env vars needed: every page reads the database at request time.
+      - run: npx next build
+
+  database:
+    name: Migrations and end-to-end
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: pickly
+          POSTGRES_PASSWORD: pickly
+          POSTGRES_DB: pickly
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U pickly"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://pickly:pickly@localhost:5432/pickly
+      # Throwaway values for the test run; no email is sent (no EMAIL binding).
+      BETTER_AUTH_SECRET: ci-only-better-auth-secret-0123456789
+      CRON_SECRET: ci-only-cron-secret
+      VOTE_HASH_SECRET: ci-only-vote-hash-secret
+      ADMIN_EMAILS: e2e-admin@pickly.test
+      E2E_ADMIN_EMAIL: e2e-admin@pickly.test
+      NEXT_PUBLIC_SITE_URL: http://localhost:3001
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Apply every migration to an empty database
+        run: npx drizzle-kit migrate
+      - name: Schema and migrations agree
+        run: |
+          npx drizzle-kit generate --name ci-check
+          if [ -n "$(git status --porcelain drizzle)" ]; then
+            echo "src/db/schema.ts has changes without a migration: run npm run db:generate." >&2
+            git status --porcelain drizzle >&2
+            exit 1
+          fi
+      - run: npx next build
+      - name: End-to-end
+        run: |
+          npx next start -p 3001 > next.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://localhost:3001/api/health > /dev/null && break; sleep 1; done
+          node scripts/e2e.mjs || { cat next.log; exit 1; }

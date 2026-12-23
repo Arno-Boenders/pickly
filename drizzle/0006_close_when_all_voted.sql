@@ -1,0 +1,1 @@
+ALTER TABLE "polls" ADD COLUMN IF NOT EXISTS "close_when_all_voted" boolean DEFAULT false NOT NULL;

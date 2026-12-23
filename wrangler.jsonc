@@ -1,0 +1,104 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The OpenNext worker plus the cron handler; see worker.ts.
+  "main": "worker.ts",
+  "name": "pickly",
+  "compatibility_date": "2026-09-30",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // Production is only served at usepickly.com (custom domain, set in the
+  // dashboard), so the WAF rules on that zone can't be skipped via
+  // pickly.<account>.workers.dev. Preview URLs stay on: Worker Previews below
+  // need them.
+  "workers_dev": false,
+  "preview_urls": true,
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "kv_namespaces": [
+    {
+      // Cached Photon/Overpass lookups; see open-next.config.ts.
+      "binding": "NEXT_INC_CACHE_KV",
+      "id": "<KV_NAMESPACE_ID_FOR_NEXT_INC_CACHE>"
+    },
+    {
+      // Small app state, like when the next closing reminder is due
+      // (src/lib/reminders.ts).
+      "binding": "STATE",
+      "id": "<KV_NAMESPACE_ID_FOR_STATE>"
+    }
+  ],
+  "hyperdrive": [
+    {
+      // Pooled connection to Neon (production branch), query caching off so
+      // results stay live; see src/db/index.ts. `wrangler dev` uses the
+      // local Postgres instead.
+      "binding": "HYPERDRIVE",
+      "id": "<HYPERDRIVE_CONFIG_ID>",
+      "localConnectionString": "postgres://pickly:pickly@127.0.0.1:54330/pickly"
+    }
+  ],
+  "r2_buckets": [
+    {
+      // Option images, served at /i/<key>; see src/lib/image-store.ts.
+      // (Not "IMAGES": the adapter uses that name for image optimization.)
+      "binding": "UPLOADS",
+      "bucket_name": "pickly-images"
+    }
+  ],
+  "send_email": [
+    {
+      // Cloudflare Email Service, sending from the onboarded mail.usepickly.com;
+      // see src/lib/email.ts.
+      "name": "EMAIL"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        // Analytics events until the daily flush into Neon; see
+        // analytics-buffer.ts. Not in "previews" below: they write events
+        // straight to their own database.
+        "name": "ANALYTICS_BUFFER",
+        "class_name": "AnalyticsBuffer"
+      }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AnalyticsBuffer"] }],
+  "triggers": {
+    // Every minute: closing reminders, but only touching the database when
+    // one is due. Daily: the same, unconditionally; image cleanup; analytics
+    // flush and cleanup. Keep in sync with CRON_ROUTES in worker.ts.
+    "crons": ["* * * * *", "17 3 * * *", "23 3 * * *", "41 3 * * *"]
+  },
+  "services": [
+    {
+      // Self-reference service binding, the service name must match the worker name
+      // see https://opennext.js.org/cloudflare/caching
+      "binding": "WORKER_SELF_REFERENCE",
+      "service": "pickly"
+    }
+  ],
+  // Worker Previews: every branch but main, built by Workers Builds
+  // (`wrangler preview`), served at <branch>-pickly.<your-subdomain>.workers.dev.
+  // Nothing here is inherited from above, so each binding points at its own
+  // preview resource and never at production data. Crons don't run on
+  // previews; their secrets are the Preview base config's, not the Worker's.
+  "previews": {
+    "kv_namespaces": [
+      { "binding": "NEXT_INC_CACHE_KV", "id": "<PREVIEW_KV_NAMESPACE_ID_FOR_NEXT_INC_CACHE>" },
+      { "binding": "STATE", "id": "<PREVIEW_KV_NAMESPACE_ID_FOR_STATE>" }
+    ],
+    "hyperdrive": [
+      {
+        // Neon branch `preview`, database `pickly`: empty apart from the
+        // migrations ("Deploy migrations" → preview). Caching off.
+        "binding": "HYPERDRIVE",
+        "id": "<PREVIEW_HYPERDRIVE_CONFIG_ID>"
+      }
+    ],
+    "r2_buckets": [{ "binding": "UPLOADS", "bucket_name": "pickly-images-preview" }]
+    // No WORKER_SELF_REFERENCE: only ISR revalidation uses it, and here it
+    // would point at production.
+  }
+}
